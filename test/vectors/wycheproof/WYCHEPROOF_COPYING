@@ -3,6 +3,11 @@
   `12fd3aaf33eb5fa1f52e026912ee00c054f9d984`, see
   https://github.com/C2SP/wycheproof/blob/12fd3aaf33eb5fa1f52e026912ee00c054f9d984/testvectors_v1/ecdsa_secp256k1_sha256_bitcoin_test.json
 
+* The file `ecdsa_secp521r1_sha512_p1363_test.json` in this directory
+  comes from project Wycheproof with git commit
+  `878e5366008753df2064d40c49f8e2f50f9c6af7`, see
+  https://github.com/C2SP/wycheproof/blob/878e5366008753df2064d40c49f8e2f50f9c6af7/testvectors_v1/ecdsa_secp521r1_sha512_p1363_test.json
+
 -------------------------------------------------------------------------------
 
                                  Apache License

@@ -1,8 +1,8 @@
-# Copyright (c) 2022-2023 The Bitcoin Core developers
+# Copyright (c) 2026 The Bitcoin Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
-"""Test-only implementation of low-level secp256k1 field and group arithmetic
+"""Test-only implementation of low-level p521 field and group arithmetic
 
 It is designed for ease of understanding, not performance.
 
@@ -10,14 +10,20 @@ WARNING: This code is slow and trivially vulnerable to side channel attacks. Do 
 anything but tests.
 
 Exports:
-* FE: class for secp256k1 field elements
-* GE: class for secp256k1 group elements
-* G: the secp256k1 generator point
+* FE: class for p521 field elements
+* GE: class for p521 group elements
+* G: the p521 generator point
 """
 
 from __future__ import annotations
 
 from typing import Self
+
+# p521 parameters
+P521_P = 2**521 - 1
+P521_A = -3
+P521_B = 0x51953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00
+P521_N = 0x01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409
 
 
 # TODO Docstrings of methods still say "field element"
@@ -137,8 +143,8 @@ class APrimeFE:
         return False # for other types
 
     def to_bytes(self) -> bytes:
-        """Convert a field element to a 32-byte array (BE byte order)."""
-        return int(self).to_bytes(32, 'big')
+        """Convert a field element to a 66-byte array (BE byte order)."""
+        return int(self).to_bytes(66, 'big')
 
     @classmethod
     def from_int_checked(cls, v: int) -> Self:
@@ -154,19 +160,19 @@ class APrimeFE:
 
     @classmethod
     def from_bytes_checked(cls, b: bytes) -> Self:
-        """Convert a 32-byte array to a field element (BE byte order, no overflow allowed)."""
+        """Convert a 66-byte array to a field element (BE byte order, no overflow allowed)."""
         v = int.from_bytes(b, 'big')
         return cls.from_int_checked(v)
 
     @classmethod
     def from_bytes_wrapping(cls, b: bytes) -> Self:
-        """Convert a 32-byte array to a field element (BE byte order, reduced modulo SIZE)."""
+        """Convert a 66-byte array to a field element (BE byte order, reduced modulo SIZE)."""
         v = int.from_bytes(b, 'big')
         return cls.from_int_wrapping(v)
 
     def __str__(self) -> str:
-        """Convert this field element to a 64 character hex string."""
-        return f"{int(self):064x}"
+        """Convert this field element to a 132 character hex string."""
+        return f"{int(self):0132x}"
 
     def __repr__(self) -> str:
         """Get a string representation of this field element."""
@@ -174,7 +180,7 @@ class APrimeFE:
 
 
 class FE(APrimeFE):
-    SIZE = 2**256 - 2**32 - 977
+    SIZE = P521_P
 
     def sqrt(self) -> Self | None:
         # Due to the fact that our modulus p is of the form (p % 4) == 3, the Tonelli-Shanks
@@ -196,7 +202,7 @@ class FE(APrimeFE):
 
 class Scalar(APrimeFE):
     """TODO Docstring"""
-    SIZE = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+    SIZE = P521_N
 
     @classmethod
     def from_int_nonzero_checked(cls, v: int) -> Self:
@@ -207,19 +213,19 @@ class Scalar(APrimeFE):
 
     @classmethod
     def from_bytes_nonzero_checked(cls, b: bytes) -> Self:
-        """Convert a 32-byte array to a scalar (BE byte order, no zero or overflow allowed)."""
+        """Convert a 66-byte array to a scalar (BE byte order, no zero or overflow allowed)."""
         v = int.from_bytes(b, 'big')
         return cls.from_int_nonzero_checked(v)
 
 
 class GE:
-    """Objects of this class represent secp256k1 group elements (curve points or infinity)
+    """Objects of this class represent p521 group elements (curve points or infinity)
 
     GE objects are immutable.
 
     Normal points on the curve have fields:
     * x: the x coordinate (a field element)
-    * y: the y coordinate (a field element, satisfying y^2 = x^3 + 7)
+    * y: the y coordinate (a field element, satisfying y^2 = x^3 + a*x + b)
     * infinity: False
 
     The point at infinity has field:
@@ -265,7 +271,7 @@ class GE:
             assert y is not None
             fx = FE(x)
             fy = FE(y)
-            assert fy**2 == fx**3 + 7
+            assert fy**2 == fx**3 + P521_A*x + P521_B
             self._infinity = False
             self._x = fx
             self._y = fy
@@ -284,7 +290,7 @@ class GE:
                 return GE()
             else:
                 # For identical inputs, use the tangent (doubling formula).
-                lam = (3 * self.x**2) / (2 * self.y)
+                lam = (3 * self.x**2 + P521_A) / (2 * self.y)
         else:
             # For distinct inputs, use the line through both points (adding formula).
             lam = (self.y - a.y) / (self.x - a.x)
@@ -311,7 +317,7 @@ class GE:
         # Start with point at infinity.
         r = GE()
         # Iterate over all bit positions, from high to low.
-        for i in range(255, -1, -1):
+        for i in range(520, -1, -1):
             # Double what we have so far.
             r = r + r
             # Add then add the points for which the corresponding scalar bit is set.
@@ -348,30 +354,30 @@ class GE:
         return self.y.is_even()
 
     def to_bytes_compressed(self) -> bytes:
-        """Convert a non-infinite group element to 33-byte compressed encoding."""
+        """Convert a non-infinite group element to 67-byte compressed encoding."""
         assert not self.infinity
         return bytes([3 - self.y.is_even()]) + self.x.to_bytes()
 
     def to_bytes_compressed_with_infinity(self) -> bytes:
-        """Convert a group element to 33-byte compressed encoding, mapping infinity to zeros."""
+        """Convert a group element to 67-byte compressed encoding, mapping infinity to zeros."""
         if self.infinity:
-            return 33 * b"\x00"
+            return 67 * b"\x00"
         return self.to_bytes_compressed()
 
     def to_bytes_uncompressed(self) -> bytes:
-        """Convert a non-infinite group element to 65-byte uncompressed encoding."""
+        """Convert a non-infinite group element to 133-byte uncompressed encoding."""
         assert not self.infinity
         return b'\x04' + self.x.to_bytes() + self.y.to_bytes()
 
     def to_bytes_xonly(self) -> bytes:
-        """Convert (the x coordinate of) a non-infinite group element to 32-byte xonly encoding."""
+        """Convert (the x coordinate of) a non-infinite group element to 66-byte xonly encoding."""
         assert not self.infinity
         return self.x.to_bytes()
 
     @staticmethod
     def lift_x(x: int | FE) -> GE:
         """Return group element with specified field element as x coordinate (and even y)."""
-        y = (FE(x)**3 + 7).sqrt()
+        y = (FE(x)**3 + P521_A*FE(x) + P521_B).sqrt()
         if y is None:
             raise ValueError
         if not y.is_even():
@@ -381,7 +387,7 @@ class GE:
     @staticmethod
     def from_bytes_compressed(b: bytes) -> GE:
         """Convert a compressed to a group element."""
-        assert len(b) == 33
+        assert len(b) == 67
         if b[0] != 2 and b[0] != 3:
             raise ValueError
         x = FE.from_bytes_checked(b[1:])
@@ -393,7 +399,7 @@ class GE:
     @staticmethod
     def from_bytes_compressed_with_infinity(b: bytes) -> GE:
         """Convert a compressed to a group element, mapping zeros to infinity."""
-        if b == 33 * b"\x00":
+        if b == 67 * b"\x00":
             return GE()
         else:
             return GE.from_bytes_compressed(b)
@@ -401,20 +407,20 @@ class GE:
     @staticmethod
     def from_bytes_uncompressed(b: bytes) -> GE:
         """Convert an uncompressed to a group element."""
-        assert len(b) == 65
+        assert len(b) == 133
         if b[0] != 4:
             raise ValueError
-        x = FE.from_bytes_checked(b[1:33])
-        y = FE.from_bytes_checked(b[33:])
-        if y**2 != x**3 + 7:
+        x = FE.from_bytes_checked(b[1:67])
+        y = FE.from_bytes_checked(b[67:])
+        if y**2 != x**3 + P521_A*x + P521_B:
             raise ValueError
         return GE(x, y)
 
     @staticmethod
     def from_bytes(b: bytes) -> GE:
         """Convert a compressed or uncompressed encoding to a group element."""
-        assert len(b) in (33, 65)
-        if len(b) == 33:
+        assert len(b) in (67, 133)
+        if len(b) == 67:
             return GE.from_bytes_compressed(b)
         else:
             return GE.from_bytes_uncompressed(b)
@@ -422,7 +428,7 @@ class GE:
     @staticmethod
     def from_bytes_xonly(b: bytes) -> GE:
         """Convert a point given in xonly encoding to a group element."""
-        assert len(b) == 32
+        assert len(b) == 66
         x = FE.from_bytes_checked(b)
         r = GE.lift_x(x)
         return r
@@ -430,7 +436,7 @@ class GE:
     @staticmethod
     def is_valid_x(x: int | FE) -> bool:
         """Determine whether the provided field element is a valid X coordinate."""
-        return (FE(x)**3 + 7).is_square()
+        return (FE(x)**3 + P521_A*FE(x) + P521_B).is_square()
 
     def __str__(self) -> str:
         """Convert this group element to a string."""
@@ -451,8 +457,9 @@ class GE:
         return int(self.x)
 
 
-# The secp256k1 generator point
-G = GE.lift_x(0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798)
+# The p521 generator point
+G = GE.lift_x(0x00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66)
+assert G.y == 0x011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650
 
 
 class FastGEMul:
@@ -461,15 +468,15 @@ class FastGEMul:
     Speed up scalar multiplication with a fixed point P by using a precomputed lookup table with
     its powers of 2:
 
-        table = [P, 2*P, 4*P, (2^3)*P, (2^4)*P, ..., (2^255)*P]
+        table = [P, 2*P, 4*P, (2^3)*P, (2^4)*P, ..., (2^520)*P]
 
     During multiplication, the points corresponding to each bit set in the scalar are added up,
-    i.e. on average ~128 point additions take place.
+    i.e. on average ~260.5 point additions take place.
     """
 
     def __init__(self, p: GE) -> None:
         self.table: list[GE] = [p]  # table[i] = (2^i) * p
-        for _ in range(255):
+        for _ in range(520):
             p = p + p
             self.table.append(p)
 

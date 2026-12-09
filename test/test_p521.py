@@ -3,20 +3,20 @@
 import unittest
 from random import randint
 
-from secp256k1lab.secp256k1 import FE, GE, G, Scalar
+from secp256k1lab.p521 import FE, GE, P521_A, P521_B, G, Scalar
 
 
 class PrimeFieldTests(unittest.TestCase):
     def test_fe_constructors(self):
         P = FE.SIZE
         random_fe_valid = randint(0, P-1)
-        random_fe_overflowing = randint(P, 2**256-1)
+        random_fe_overflowing = randint(P, 2**521-1)
 
         # wrapping constructors
         for init_value in [0, P-1, P, P+1, random_fe_valid, random_fe_overflowing]:
             fe1 = FE(init_value)
             fe2 = FE.from_int_wrapping(init_value)
-            fe3 = FE.from_bytes_wrapping(init_value.to_bytes(32, 'big'))
+            fe3 = FE.from_bytes_wrapping(init_value.to_bytes(66, 'big'))
             reduced_value = init_value % P
             self.assertEqual(int(fe1), reduced_value)
             self.assertEqual(int(fe1), int(fe2))
@@ -25,7 +25,7 @@ class PrimeFieldTests(unittest.TestCase):
         # checking constructors (should throw on overflow)
         for valid_value in [0, P-1, random_fe_valid]:
             fe1 = FE.from_int_checked(valid_value)
-            fe2 = FE.from_bytes_checked(valid_value.to_bytes(32, 'big'))
+            fe2 = FE.from_bytes_checked(valid_value.to_bytes(66, 'big'))
             self.assertEqual(int(fe1), valid_value)
             self.assertEqual(int(fe1), int(fe2))
 
@@ -33,18 +33,18 @@ class PrimeFieldTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 _ = FE.from_int_checked(overflow_value)
             with self.assertRaises(ValueError):
-                _ = FE.from_bytes_checked(overflow_value.to_bytes(32, 'big'))
+                _ = FE.from_bytes_checked(overflow_value.to_bytes(66, 'big'))
 
     def test_scalar_constructors(self):
         N = Scalar.SIZE
         random_scalar_valid = randint(0, N-1)
-        random_scalar_overflowing = randint(N, 2**256-1)
+        random_scalar_overflowing = randint(N, 2**521-1)
 
         # wrapping constructors
         for init_value in [0, N-1, N, N+1, random_scalar_valid, random_scalar_overflowing]:
             s1 = Scalar(init_value)
             s2 = Scalar.from_int_wrapping(init_value)
-            s3 = Scalar.from_bytes_wrapping(init_value.to_bytes(32, 'big'))
+            s3 = Scalar.from_bytes_wrapping(init_value.to_bytes(66, 'big'))
             reduced_value = init_value % N
             self.assertEqual(int(s1), reduced_value)
             self.assertEqual(int(s1), int(s2))
@@ -53,7 +53,7 @@ class PrimeFieldTests(unittest.TestCase):
         # checking constructors (should throw on overflow)
         for valid_value in [0, N-1, random_scalar_valid]:
             s1 = Scalar.from_int_checked(valid_value)
-            s2 = Scalar.from_bytes_checked(valid_value.to_bytes(32, 'big'))
+            s2 = Scalar.from_bytes_checked(valid_value.to_bytes(66, 'big'))
             self.assertEqual(int(s1), valid_value)
             self.assertEqual(int(s1), int(s2))
 
@@ -61,13 +61,13 @@ class PrimeFieldTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 _ = Scalar.from_int_checked(overflow_value)
             with self.assertRaises(ValueError):
-                _ = Scalar.from_bytes_checked(overflow_value.to_bytes(32, 'big'))
+                _ = Scalar.from_bytes_checked(overflow_value.to_bytes(66, 'big'))
 
         # non-zero checking constructors (should throw on zero or overflow, only for Scalar)
         random_nonzero_scalar_valid = randint(1, N-1)
         for valid_value in [1, N-1, random_nonzero_scalar_valid]:
             s1 = Scalar.from_int_nonzero_checked(valid_value)
-            s2 = Scalar.from_bytes_nonzero_checked(valid_value.to_bytes(32, 'big'))
+            s2 = Scalar.from_bytes_nonzero_checked(valid_value.to_bytes(66, 'big'))
             self.assertEqual(int(s1), valid_value)
             self.assertEqual(int(s1), int(s2))
 
@@ -75,7 +75,7 @@ class PrimeFieldTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 _ = Scalar.from_int_nonzero_checked(invalid_value)
             with self.assertRaises(ValueError):
-                _ = Scalar.from_bytes_nonzero_checked(invalid_value.to_bytes(32, 'big'))
+                _ = Scalar.from_bytes_nonzero_checked(invalid_value.to_bytes(66, 'big'))
 
 
 class GeSerializationTests(unittest.TestCase):
@@ -85,9 +85,10 @@ class GeSerializationTests(unittest.TestCase):
         cls.group_elements_on_curve = [
             # generator point
             G,
-            # Bitcoin genesis block public key
-            GE(0x678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb6,
-               0x49f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5f),
+            # TODO: find other one
+            # # Bitcoin genesis block public key
+            # GE(0x678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb6,
+            #    0x49f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5f),
         ]
         # generate a few random points, to likely cover both even/odd y polarity
         cls.group_elements_on_curve.extend([randint(1, Scalar.SIZE-1) * G for _ in range(8)])
@@ -112,7 +113,7 @@ class GeSerializationTests(unittest.TestCase):
     def test_not_on_curve_raises(self):
         # for compressed and x-only GE deserialization, test with invalid x coordinate
         for x in self.x_coords_not_on_curve:
-            x_bytes = x.to_bytes(32, 'big')
+            x_bytes = x.to_bytes(66, 'big')
             with self.assertRaises(ValueError):
                 _ = GE.from_bytes_compressed(b'\x02' + x_bytes)
             with self.assertRaises(ValueError):
@@ -134,34 +135,34 @@ class GeSerializationTests(unittest.TestCase):
             # valid cases (if point (x,y) is on the curve, then point(x,-y) is on the curve as well)
             _ = GE.from_bytes_uncompressed(b'\x04' + valid_x.to_bytes() + valid_y.to_bytes())
             _ = GE.from_bytes_uncompressed(b'\x04' + valid_x.to_bytes() + (-valid_y).to_bytes())
-            # invalid cases (curve equation y**2 = x**3 + 7 doesn't hold)
-            self.assertNotEqual(invalid_y**2, valid_x**3 + 7)
+            # invalid cases (curve equation y**2 = x**3 + a*x + b doesn't hold)
+            self.assertNotEqual(invalid_y**2, valid_x**3 + P521_A*valid_x + P521_B)
             with self.assertRaises(ValueError):
                 _ = GE.from_bytes_uncompressed(b'\x04' + valid_x.to_bytes() + invalid_y.to_bytes())
-            self.assertNotEqual(valid_y**2, invalid_x**3 + 7)
+            self.assertNotEqual(valid_y**2, invalid_x**3 + P521_A*invalid_x + P521_B)
             with self.assertRaises(ValueError):
                 _ = GE.from_bytes_uncompressed(b'\x04' + invalid_x.to_bytes() + valid_y.to_bytes())
 
     def test_affine(self):
         # GE serialization and parsing round-trip (variants that only support serializing points on the curve)
         for ge_orig in self.group_elements_on_curve:
-            # uncompressed serialization: 65 bytes, starts with 0x04
+            # uncompressed serialization: 133 bytes, starts with 0x04
             ge_ser = ge_orig.to_bytes_uncompressed()
-            self.assertEqual(len(ge_ser), 65)
+            self.assertEqual(len(ge_ser), 133)
             self.assertEqual(ge_ser[0], 0x04)
             ge_deser = GE.from_bytes_uncompressed(ge_ser)
             self.assertEqual(ge_deser, ge_orig)
 
-            # compressed serialization: 33 bytes, starts with 0x02 (if y is even) or 0x03 (if y is odd)
+            # compressed serialization: 67 bytes, starts with 0x02 (if y is even) or 0x03 (if y is odd)
             ge_ser = ge_orig.to_bytes_compressed()
-            self.assertEqual(len(ge_ser), 33)
+            self.assertEqual(len(ge_ser), 67)
             self.assertEqual(ge_ser[0], 0x02 if ge_orig.has_even_y() else 0x03)
             ge_deser = GE.from_bytes_compressed(ge_ser)
             self.assertEqual(ge_deser, ge_orig)
 
-            # x-only serialization: 32 bytes
+            # x-only serialization: 66 bytes
             ge_ser = ge_orig.to_bytes_xonly()
-            self.assertEqual(len(ge_ser), 32)
+            self.assertEqual(len(ge_ser), 66)
             ge_deser = GE.from_bytes_xonly(ge_ser)
             if not ge_orig.has_even_y():  # x-only implies even y, so flip if necessary
                 ge_deser = -ge_deser
@@ -170,11 +171,11 @@ class GeSerializationTests(unittest.TestCase):
     def test_affine_with_infinity(self):
         # GE serialization and parsing round-trip (variants that also support serializing the point at infinity)
         for ge_orig in self.group_elements:
-            # compressed serialization: 33 bytes, all-zeros for point at infinity
+            # compressed serialization: 67 bytes, all-zeros for point at infinity
             ge_ser = ge_orig.to_bytes_compressed_with_infinity()
-            self.assertEqual(len(ge_ser), 33)
+            self.assertEqual(len(ge_ser), 67)
             if ge_orig.infinity:
-                self.assertEqual(ge_ser, b'\x00'*33)
+                self.assertEqual(ge_ser, b'\x00'*67)
             else:
                 self.assertEqual(ge_ser[0], 0x02 if ge_orig.has_even_y() else 0x03)
             ge_deser = GE.from_bytes_compressed_with_infinity(ge_ser)
